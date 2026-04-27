@@ -1,41 +1,85 @@
-import { useState } from 'react'
-import './App.css'
-//Contenido de la pagina
+import { useEffect, useMemo, useState } from "react";
+import "./App.css";
+import {
+  clearAuthSession,
+  loadAuthSession,
+  saveAuthSession,
+  type AuthSession,
+} from "./api/auth";
+import { useMenuOptions } from "./api/menu.queries";
+import type { MenuOption } from "./api/menu";
+import SidebarMenu from "./components/SidebarMenu";
+import MainLayout from "./layouts/MainLayout";
+import AuthPage from "./pages/AuthPage";
 import CustomersPage from "./pages/CustomersPage";
 import DepartamentPage from "./pages/DepartamentPage";
 import TestMenuOptionPage from "./pages/TestMenuOptionPage";
-//Organizador de la interfaz
-import MainLayout from "./layouts/MainLayout";
-//Contenedor del menú
-import SidebarMenu from "./components/SidebarMenu";
+
+const GUEST_MENU_OPTIONS: MenuOption[] = [
+  { name: "login", content: "Login" },
+  { name: "register", content: "Register" },
+];
 
 function App() {
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadAuthSession());
+  const [page, setPage] = useState("login");
 
-  const [page, setPage] = useState("customers");
-  const [menuOptions, setMenuOptions] = useState([
-    {
-      name: "customers",
-      content: "Customers"
-    },
-    {
-      name: "departments",
-      content: "Departments"
-    },
-    {
-      name: "tmo",
-      content: "TMO"
-    },
-    {
-      name: "about",
-      content: "About..."
-    },
-    {
-      name: "log-out",
-      content: "Log out"
+  const roleId = authSession?.roleId ?? null;
+  const { data: roleMenuOptions = [], isLoading, isError, error } = useMenuOptions(roleId);
+
+  const sidebarOptions = useMemo(() => {
+    if (!authSession) {
+      return GUEST_MENU_OPTIONS;
     }
-  ]);
+
+    return [...roleMenuOptions, { name: "logout", content: "Log out" }];
+  }, [authSession, roleMenuOptions]);
+
+  useEffect(() => {
+    if (authSession && isLoading) {
+      return;
+    }
+
+    if (sidebarOptions.length === 0) {
+      return;
+    }
+
+    const availablePages = new Set(sidebarOptions.map((option) => option.name));
+    if (!availablePages.has(page)) {
+      setPage(sidebarOptions[0].name);
+    }
+  }, [authSession, isLoading, page, sidebarOptions]);
+
+  function handleAuthSuccess(session: AuthSession) {
+    saveAuthSession(session);
+    setAuthSession(session);
+  }
+
+  function handleLogout() {
+    clearAuthSession();
+    setAuthSession(null);
+    setPage("login");
+  }
+
+  function handleMenuChange(nextPage: string) {
+    if (nextPage === "logout") {
+      handleLogout();
+      return;
+    }
+
+    setPage(nextPage);
+  }
 
   function renderContent() {
+    if (!authSession) {
+      return (
+        <AuthPage
+          mode={page === "register" ? "register" : "login"}
+          onAuthSuccess={handleAuthSuccess}
+        />
+      );
+    }
+
     switch (page) {
       case "customers":
         return <CustomersPage />;
@@ -44,18 +88,44 @@ function App() {
       case "tmo":
         return <TestMenuOptionPage />;
       default:
-        return <CustomersPage />;
+        return (
+          <div className="rounded-xl border bg-white p-6 text-slate-600">
+            La opcion seleccionada no tiene una vista asociada.
+          </div>
+        );
     }
+  }
+
+  if (authSession && isLoading) {
+    return (
+      <MainLayout
+        sidebar={<div className="text-sm text-slate-600">Cargando menu del rol...</div>}
+        content={<div className="text-sm text-slate-600">Preparando tu espacio de trabajo...</div>}
+      />
+    );
+  }
+
+  if (authSession && isError) {
+    return (
+      <MainLayout
+        sidebar={
+          <SidebarMenu
+            current="logout"
+            onChange={handleMenuChange}
+            menuOptions={[{ name: "logout", content: "Log out" }]}
+          />
+        }
+        content={<div className="text-sm text-red-600">{String(error)}</div>}
+      />
+    );
   }
 
   return (
     <MainLayout
-      sidebar={<SidebarMenu current={page} 
-      onChange={setPage} 
-      menuOptions={menuOptions} />}
-      
-      content={renderContent()} />
-  )
+      sidebar={<SidebarMenu current={page} onChange={handleMenuChange} menuOptions={sidebarOptions} />}
+      content={renderContent()}
+    />
+  );
 }
 
-export default App
+export default App;

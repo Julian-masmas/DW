@@ -1,28 +1,21 @@
 package com.epw.activities.controller;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.epw.activities.dto.AuthResponse;
-import com.epw.activities.dto.LoginRequest;
-import com.epw.activities.dto.RegisterRequest;
+import com.epw.activities.dto.*;
 import com.epw.activities.entity.AppUser;
+import com.epw.activities.entity.Role;
 import com.epw.activities.repository.AppUserRepository;
 import com.epw.activities.security.JwtService;
-
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+    
     private final AppUserRepository userRepo;
     private final PasswordEncoder encoder;
     private final AuthenticationManager authManager;
@@ -48,9 +41,10 @@ public class AuthController {
         AppUser user = new AppUser();
         user.setUsername(req.getUsername());
         user.setPassword(encoder.encode(req.getPassword())); // BCrypt
+        user.setRole(Role.USER);
         userRepo.save(user);
         String token = jwtService.generateToken(user.getUsername());
-        return new AuthResponse(token, user.getUsername());
+        return new AuthResponse(token, user.getUsername(), user.getRole());
     }
 
     // POST /api/auth/login
@@ -60,6 +54,8 @@ public class AuthController {
                 new UsernamePasswordAuthenticationToken(
                         req.getUsername(), req.getPassword()));
         String token = jwtService.generateToken(auth.getName());
-        return new AuthResponse(token, auth.getName());
+        AppUser user = userRepo.findByUsername(auth.getName())
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        return new AuthResponse(token, auth.getName(), user.getRole());
     }
 }

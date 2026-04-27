@@ -1,19 +1,15 @@
 package com.epw.activities.security;
 
-import java.util.Date;
-
-import javax.crypto.SecretKey;
-
+import io.jsonwebtoken.*;
+import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import java.util.Date;
+import javax.crypto.SecretKey;
 
 @Service
 public class JwtService {
-
+    
     @Value("${jwt.secret}")
     private String secret;
     @Value("${jwt.expiration-ms}")
@@ -22,8 +18,8 @@ public class JwtService {
     private SecretKey key() {
         return Keys.hmacShaKeyFor(secret.getBytes());
     }
-// Genera un token para el usuario
 
+    // Genera un token para el usuario
     public String generateToken(String username) {
         return Jwts.builder()
                 .subject(username)
@@ -32,14 +28,14 @@ public class JwtService {
                 .signWith(key())
                 .compact();
     }
-// Extrae el username del token
 
+    // Extrae el username del token
     public String extractUsername(String token) {
         return Jwts.parser().verifyWith(key()).build()
                 .parseSignedClaims(token).getPayload().getSubject();
     }
-// Valida si el token es correcto y no expiró
 
+    // Valida si el token es correcto y no expiró
     public boolean isValid(String token) {
         try {
             Jwts.parser().verifyWith(key()).build().parseSignedClaims(token);
